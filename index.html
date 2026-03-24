@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>HDFS SaaS App</title>
+    <style>
+        body { font-family: Arial; margin: 40px; }
+        h1 { color: #333; }
+        .container { max-width: 500px; margin: auto; }
+        input, button { width: 100%; padding: 8px; margin: 10px 0; }
+        #status { color: green; margin-top: 10px; }
+        #error { color: red; margin-top: 10px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>HDFS SaaS Upload/Download</h1>
+
+    <h3>Upload File</h3>
+    <input type="file" id="uploadFile">
+    <button onclick="uploadFile()">Upload</button>
+
+    <h3>Download File</h3>
+    <input type="text" id="downloadFilename" placeholder="Enter filename">
+    <button onclick="downloadFile()">Download</button>
+
+    <div id="status"></div>
+    <div id="error"></div>
+</div>
+
+<script>
+const backendURL = "http://52.172.151.173:5000"; // replace with your Azure VM IP
+
+async function uploadFile() {
+    const fileInput = document.getElementById('uploadFile');
+    const file = fileInput.files[0];
+    const status = document.getElementById('status');
+    const error = document.getElementById('error');
+    status.innerText = ""; error.innerText = "";
+    if (!file) { error.innerText = "Select a file!"; return; }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+        const res = await fetch(`${backendURL}/upload`, { method: 'POST', body: formData });
+        const data = await res.json();
+        status.innerText = `Uploaded successfully. Blocks: ${data.blocks_uploaded}`;
+    } catch (e) { error.innerText = "Upload failed: "+e; }
+}
+
+async function downloadFile() {
+    const filename = document.getElementById('downloadFilename').value.trim();
+    const status = document.getElementById('status');
+    const error = document.getElementById('error');
+    status.innerText = ""; error.innerText = "";
+    if (!filename) { error.innerText = "Enter a filename!"; return; }
+
+    try {
+        const res = await fetch(`${backendURL}/download?filename=${filename}`);
+        if (!res.ok) { error.innerText="File not found"; return; }
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+        status.innerText = "Downloaded successfully!";
+    } catch (e) { error.innerText = "Download failed: "+e; }
+}
+</script>
+</body>
+</html>
