@@ -30,6 +30,7 @@ key = hashlib.sha256(PASSPHRASE.encode()).digest()
 
 
 def run_cmd(cmd: list[str]) -> subprocess.CompletedProcess:
+    # Keep stderr/stdout for UI error messages.
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
@@ -130,7 +131,8 @@ def upload():
             with open(local_block_path, "wb") as bf:
                 bf.write(encrypted)
 
-            result = run_cmd(["hdfs", "dfs", "-put", "-f", local_block_path, hdfs_path(f"{HDFS_DIR}/")])
+            remote_block_path = hdfs_path(f"{HDFS_DIR}/{block_name}")
+            result = run_cmd(["hdfs", "dfs", "-put", "-f", local_block_path, remote_block_path])
             if result.returncode != 0:
                 return redirect(
                     url_for(
@@ -142,6 +144,12 @@ def upload():
 
             block_count += 1
 
+            # The encrypted block has been persisted to HDFS; keep local disk clean.
+            try:
+                os.remove(local_block_path)
+            except OSError:
+                pass
+
     metadata = load_metadata()
     metadata[original_name] = {
         "prefix": prefix,
@@ -149,7 +157,22 @@ def upload():
     }
     save_metadata(metadata)
 
-    return redirect(url_for("home", msg=f"Uploaded {original_name} successfully.", type="success"))
+    # Avoid leaving a plaintext copy on local disk after a successful upload.
+    try:
+        os.remove(local_original_path)
+    except OSError:
+        pass
+
+    return redirect(
+        url_for(
+            "home",
+            msg=(
+                f"Uploaded {original_name} successfully as {block_count} encrypted block(s) "
+                f"with prefix {prefix}."
+            ),
+            type="success",
+        )
+    )
 
 
 def reconstruct_file(original_name: str) -> str:
